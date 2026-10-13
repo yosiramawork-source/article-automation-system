@@ -1,0 +1,37 @@
+# Dependencies
+node_modules/
+
+# Secrets and environment variables
+.env
+.env.*
+!.env.example
+!.env.*.example
+
+# Operational SQLite databases and sidecar files
+data/*.db
+data/*.db-*
+data/*.sqlite
+data/*.sqlite-*
+data/*.sqlite3
+
+# Logs
+*.log
+npm-debug.log*
+
+# Generated/test output
+coverage/
+dist/
+build/
+
+# Temporary files
+.tmp/
+tmp/
+temp/
+
+# Local editor/OS metadata
+.vscode/
+.DS_Store
+Thumbs.db
+
+# Archives and packaged project snapshots
+*.zip

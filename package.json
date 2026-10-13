@@ -1,0 +1,26 @@
+{
+  "name": "article-automation-t",
+  "version": "1.0.0",
+  "description": "Mesin Artikel Otomatis V1 - Modular Monolith with Durable SQLite Persistence",
+  "type": "module",
+  "main": "src/cli/index.js",
+  "scripts": {
+    "test": "node --test \"tests/**/*.test.js\"",
+    "test:unit": "node --test tests/unit/*.test.js",
+    "test:integration": "node --test tests/integration/*.test.js",
+    "test:e2e": "node --test tests/e2e/*.test.js",
+    "cli": "node src/cli/index.js",
+    "check": "node --check src/cli/index.js"
+  },
+  "keywords": [
+    "article-automation",
+    "content-pipeline",
+    "wordpress",
+    "seo"
+  ],
+  "author": "Affiliate Engine Owner",
+  "license": "UNLICENSED",
+  "engines": {
+    "node": ">=22.0.0"
+  }
+}

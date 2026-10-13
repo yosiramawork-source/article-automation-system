@@ -1,0 +1,197 @@
+#!/usr/bin/env node
+
+/**
+ * Mesin Artikel Otomatis V1 - Operator CLI Entry Point
+ * Implements operator control commands per design.md section 16 and implementation_plan section 18
+ */
+
+import { createPipeline } from '../pipeline/factory.js';
+import { loadConfig, validateConfig, getSafeConfigSummary } from '../config/index.js';
+import { safeJsonStringify } from '../core/utils.js';
+
+const command = process.argv[2] || 'help';
+
+async function main() {
+  const config = loadConfig();
+
+  switch (command) {
+    case 'validate-config': {
+      try {
+        validateConfig(config);
+        console.log('STATUS: Configuration valid.');
+        console.log(safeJsonStringify(getSafeConfigSummary(config)));
+      } catch (err) {
+        console.error('ERROR: Configuration invalid:', err.message);
+        process.exit(1);
+      }
+      break;
+    }
+
+    case 'run-pipeline': {
+      const topic = process.argv[3] || 'How to Choose the Best Home Air Quality Monitor';
+      const category = process.argv[4] || 'Home Improvement';
+      const mode = config.wordpress?.mockMode !== false && config.aiProvider?.mockMode !== false ? 'MOCK' : 'LIVE';
+      console.log(`Starting pipeline run for topic: "${topic}" (Category: ${category}) [MODE: ${mode}]`);
+
+      const pipeline = createPipeline({ config });
+      try {
+        const result = await pipeline.runner.runPipelineForCandidate({
+          topic,
+          category,
+          discovery: { origin: 'cli_manual', context: 'operator trigger' },
+          opportunityInputs: { search_intent: 'high', competition: 'low', demand: 15 },
+        });
+
+        console.log('PIPELINE RESULT STATUS:', result.status);
+        console.log('EXECUTION ID:', result.executionId);
+        console.log('EXECUTION MODE:', result.executionMode);
+
+        if (result.articleVersion) {
+          console.log(`Article Title: "${result.articleVersion.title}"`);
+          console.log(`Article Version ID: ${result.articleVersion.article_version_id}`);
+          console.log(`Content Fingerprint: ${result.articleVersion.content_fingerprint}`);
+        }
+        if (result.gateResult) {
+          console.log(`Quality Gate Decision: ${result.gateResult.decision}`);
+        }
+        if (result.publicationRecord) {
+          if (result.executionMode === 'MOCK') {
+            console.log(`WordPress Post ID: ${result.publicationRecord.wordpress_post_id} (SIMULATED MOCK ID - not live on web)`);
+          } else {
+            console.log(`WordPress Post ID: ${result.publicationRecord.wordpress_post_id} (LIVE ID)`);
+          }
+          console.log(`Reconciliation Status: ${result.publicationRecord.reconciliation_status}`);
+          console.log(`WordPress Status: ${result.publicationRecord.wordpress_status}`);
+        }
+      } catch (err) {
+        console.error('Pipeline execution error:', err.message);
+        process.exit(1);
+      } finally {
+        pipeline.db.close();
+      }
+      break;
+    }
+
+    case 'job-status': {
+      const pipeline = createPipeline({ config });
+      try {
+        const jobs = pipeline.repositories.jobRepo.findAll();
+        console.log(`Total jobs in durable state: ${jobs.length}`);
+        console.table(
+          jobs.map((j) => ({
+            ID: j.job_id,
+            Type: j.job_type,
+            Status: j.job_status,
+            Stage: j.stage,
+            Attempt: `${j.attempt_count}/${j.max_attempts}`,
+            RetryCount: j.retry_count,
+            DedupeKey: j.dedupe_key,
+          }))
+        );
+      } finally {
+        pipeline.db.close();
+      }
+      break;
+    }
+
+    case 'gate-status': {
+      const versionId = process.argv[3];
+      const pipeline = createPipeline({ config });
+      try {
+        if (versionId) {
+          const results = pipeline.repositories.gateRepo.findAllByVersionId(versionId);
+          console.log(`Quality Gate evaluations for version ${versionId}:`);
+          console.log(safeJsonStringify(results));
+        } else {
+          console.log('Specify version ID to inspect gate results: node src/cli/index.js gate-status <version_id>');
+        }
+      } finally {
+        pipeline.db.close();
+      }
+      break;
+    }
+
+    case 'publication-status': {
+      const pipeline = createPipeline({ config });
+      try {
+        const allPubs = pipeline.db.prepare('SELECT * FROM publication_records ORDER BY created_at DESC').all();
+        console.log(`Total publication records: ${allPubs.length}`);
+        console.table(
+          allPubs.map((p) => ({
+            ID: p.publication_id,
+            VersionID: p.article_version_id,
+            ReqStatus: p.request_status,
+            WPStatus: p.wordpress_status,
+            ReconStatus: p.reconciliation_status,
+            WPPostID: p.wordpress_post_id,
+            ConfirmedAt: p.confirmed_at,
+          }))
+        );
+      } finally {
+        pipeline.db.close();
+      }
+      break;
+    }
+
+    case 'report': {
+      const pipeline = createPipeline({ config });
+      try {
+        const report = pipeline.modules.auditReporting.getOperationalReport();
+        console.log('OPERATIONAL REPORT:');
+        console.log(safeJsonStringify(report));
+      } finally {
+        pipeline.db.close();
+      }
+      break;
+    }
+
+    case 'recover': {
+      const pipeline = createPipeline({ config });
+      try {
+        console.log('Checking for deferred jobs or interrupted stale worker claims...');
+        const resumed = pipeline.modules.jobCoordinator.recoverStaleOrDeferredJobs();
+        console.log(`Recovered and re-queued ${resumed.length} job(s) for execution.`);
+        if (resumed.length > 0) {
+          console.table(
+            resumed.map((j) => ({
+              ID: j.job_id,
+              Type: j.job_type,
+              Stage: j.stage,
+              Status: j.job_status,
+              Attempt: `${j.attempt_count}/${j.max_attempts}`,
+              LastReason: j.last_error?.message || 'Recovered',
+            }))
+          );
+        }
+      } finally {
+        pipeline.db.close();
+      }
+      break;
+    }
+
+    case 'help':
+    default: {
+      console.log(`
+Mesin Artikel Otomatis V1 - Command Line Interface
+
+Usage: node src/cli/index.js <command> [arguments]
+
+Available commands:
+  validate-config               Validate current environment configuration
+  run-pipeline [topic] [cat]    Run single full pipeline execution for candidate
+  job-status                    Inspect active and historical pipeline jobs
+  gate-status <version_id>      Inspect Quality Gate results for a version
+  publication-status            Inspect WordPress publications and reconciliation states
+  report                        Show operational report (jobs, costs, events)
+  recover                       Resume deferred or interrupted jobs
+  help                          Show this help message
+      `.trim());
+      break;
+    }
+  }
+}
+
+main().catch((err) => {
+  console.error('Fatal CLI Error:', err);
+  process.exit(1);
+});
