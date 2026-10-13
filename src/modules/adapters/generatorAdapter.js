@@ -110,6 +110,7 @@ Respond ONLY with the JSON object.`;
             { role: 'user', content: prompt },
           ],
           temperature: 0.7,
+          stream: false,
         }),
         signal: AbortSignal.timeout(this.timeoutMs),
       });

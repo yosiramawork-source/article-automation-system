@@ -104,6 +104,7 @@ test('GeneratorAdapter Live Contract: Real HTTP chat completions parsing and err
       req.on('data', (chunk) => { body += chunk; });
       req.on('end', () => {
         const payload = JSON.parse(body);
+        assert.strictEqual(payload.stream, false, 'Payload must specify stream: false');
 
         if (req.headers['authorization'] === 'Bearer test_key_valid') {
           res.writeHead(200, { 'Content-Type': 'application/json' });

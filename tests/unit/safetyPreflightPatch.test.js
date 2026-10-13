@@ -266,6 +266,7 @@ test('Safety: Factory forwards custom AI_BASE_URL to generatorAdapter', () => {
 test('Safety: GeneratorAdapter routes chat completions request to custom base URL over local HTTP socket', async () => {
   let receivedEndpoint = '';
   let receivedAuth = '';
+  let receivedBody = null;
 
   const server = http.createServer((req, res) => {
     receivedEndpoint = req.url;
@@ -274,6 +275,7 @@ test('Safety: GeneratorAdapter routes chat completions request to custom base UR
     let body = '';
     req.on('data', chunk => { body += chunk; });
     req.on('end', () => {
+      receivedBody = JSON.parse(body);
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({
         choices: [
@@ -315,6 +317,7 @@ test('Safety: GeneratorAdapter routes chat completions request to custom base UR
 
     assert.strictEqual(receivedEndpoint, '/custom-prefix/v1/chat/completions');
     assert.strictEqual(receivedAuth, 'Bearer test-secret-key-12345');
+    assert.strictEqual(receivedBody.stream, false, 'Chat completions payload must enforce non-streaming response (stream: false)');
     assert.strictEqual(res.title, 'Clean Custom Base URL Guide');
     assert.strictEqual(res.usage.promptTokens, 120);
   } finally {
