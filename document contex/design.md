@@ -311,3 +311,50 @@ This sequence is a blueprint, not permission to begin implementation, introduce 
 - Timeouts/unknown external effects go to reconciliation, not blind retry; internal idempotency is not claimed as remote idempotency.
 - Checkpoints, safe stop, logs, secret boundaries, test distinctions, and public-hosting limits are explicit.
 - No technology, service feature, quota, endpoint, policy approval, target, traffic, or revenue claim was invented.
+
+## 21. Source File Responsibility and Dependency Rules
+
+### 21.1 Single Responsibility Principle (SRP) Guidelines
+Each source file in the application has one primary reason to change, oriented around domain boundaries and logical cohesion rather than rigid line-count limits:
+1. **Cohesion over Arbitrary Size:** Small, tightly-coupled functions belong in the same file when they serve an identical lifecycle. Multi-responsibility monoliths are partitioned by change drivers.
+2. **Persistence Boundary:** Domain and business logic modules must never execute raw SQL statements directly (`prepare(...)`, `exec(...)`). All storage access is encapsulated within dedicated repository classes.
+3. **Transport Boundary:** Network calls, HTTP parsing, and protocol authentication belong exclusively to adapter clients. Core logic interacts only through stable adapter facades.
+4. **Orchestration Boundary:** Coordinators and runners drive execution sequence, state transitions, and checkpoints without implementing domain business rules inline.
+
+### 21.2 Actual Source Architecture Post-Refactor
+The codebase is structured into modular layers:
+- `src/core/`: Immutable constants, structured error taxonomy, and security utilities (`redactSecrets`, `generateId`, hashing).
+- `src/config/`: Environment loading, configuration sanitization, and quota limit validation.
+- `src/storage/`: SQLite WAL manager (`DatabaseSync`) and 9 entity repositories (`candidateRepo`, `researchRepo`, `articleRepo`, `gateRepo`, `jobRepo`, `publicationRepo`, `eventRepo`, `costRepo`, `measurementRepo`).
+- `src/modules/qualityRepair/`:
+  - `index.js`: High-level manager coordinating evaluation persistence, editorial status updates, and audit logging.
+  - `qualityGateEvaluator.js`: Runs individual checks and applies the decision reducer (`PASS`, `RETRY`, `HOLD`).
+  - `checks/`: Individual mandatory checks (`sourceTraceabilityCheck`, `accuracyConsistencyCheck`, `valueOriginalityCheck`, `headlinePolicyRiskCheck`, `technicalReadinessCheck`).
+- `src/modules/adapters/wordpress/`:
+  - `index.js`: Backward-compatible adapter facade delegating between mock and live clients.
+  - `mockWordPressClient.js`: Deterministic in-memory simulation of remote WordPress states and network failure modes.
+  - `wordpressRestClient.js`: Native HTTP client interacting with the WordPress REST API (`/wp-json/wp/v2/posts`).
+- `src/modules/publication/`:
+  - `index.js`: Backward-compatible facade coordinating the publication lifecycle.
+  - `publicationScheduler.js`: Enforces preconditions (PASS gate, editorial approval) and creates publication jobs/records.
+  - `publicationDispatcher.js`: Records dispatch intent and issues requests via the WordPress adapter.
+  - `publicationReconciler.js`: Queries remote state, evaluates conclusive evidence, and confirms or holds publication.
+- `src/pipeline/stages/`:
+  - `candidateStage.js`: Intake, evaluation, ranking, and scoped candidate selection.
+  - `researchStage.js`: Evidence retrieval, verification status validation, and checkpointing.
+  - `articleStage.js`: Initial draft generation, fingerprinting, and checkpointing.
+  - `qualityStage.js`: Gate evaluation, bounded repair loops (up to 3 revisions), and ceiling checks.
+  - `publicationStage.js`: Scheduling, dispatch, reconciliation, and pipeline job finalization.
+- `src/pipeline/runner.js`: Slim coordinator orchestrating execution flow across pipeline stages with executionId tracking and mode labeling.
+- `tests/e2e/`: Focused E2E suites grouped by concern:
+  - `pipelineSuccess.test.js`: Scenarios 01-03 (success paths & candidate eligibility).
+  - `qualityGateAndRetry.test.js`: Scenarios 04-08 (mandatory gate failure, retry loop, ceiling HOLD, policy HOLD, re-gating).
+  - `wordpressReconciliation.test.js`: Scenarios 09-16 (rejections, timeout, recovery, conflict, inconclusive HOLD).
+  - `recovery.test.js`: Scenarios 17-18 (checkpoint resumption & stale lease recovery).
+  - `operationalSafety.test.js`: Scenarios 19-22 (missing config, secret redaction, AI timeout, quota stop).
+
+### 21.3 Dependency Rules and Invariants
+1. **No Circular Dependencies:** Import hierarchy flows unidirectionally: CLI -> Pipeline/Runner -> Stages -> Domain Modules -> Repositories -> Core/Storage.
+2. **Contract Preservation:** All public interfaces (`runPipelineForCandidate`, `evaluateVersion`, `createPost`, `queryPostEvidence`, `schedulePublication`, `dispatchPublication`, `reconcilePublication`) remain backward-compatible.
+3. **Determinism:** Local test suites exercise mocks and local socket servers; production networks and real WordPress credentials are never invoked during local tests.
+

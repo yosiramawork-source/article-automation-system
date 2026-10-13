@@ -58,18 +58,37 @@ Sistem dibangun mengikuti spesifikasi baseline dokumen pada `document contex/`:
 │   │   ├── ranking/           # MOD-002: pure ranking, deterministic selection
 │   │   ├── research/          # MOD-003: research manager, claim-evidence trace
 │   │   ├── articleWorkspace/  # MOD-004: article & version workspace, fingerprint
-│   │   ├── qualityRepair/     # MOD-005: 5 mandatory checks, PASS/RETRY/HOLD reducer
+│   │   ├── qualityRepair/     # MOD-005: facade, evaluator, & 5 isolated mandatory checks
+│   │   │   ├── index.js
+│   │   │   ├── qualityGateEvaluator.js
+│   │   │   └── checks/
 │   │   ├── jobCoordinator/    # MOD-006: queue, claim, checkpoint, bounded retry, safe stop
 │   │   ├── adapters/          # MOD-007 & MOD-008: source, generator, WP adapters
 │   │   │   ├── sourceAdapter.js
 │   │   │   ├── generatorAdapter.js
-│   │   │   └── wordpressAdapter.js
-│   │   ├── reconciliation/    # MOD-009: WordPress dispatch & reconciliation
+│   │   │   ├── discoveryAdapter.js
+│   │   │   ├── wordpressAdapter.js # backward-compat re-export
+│   │   │   └── wordpress/     # mock client & live REST client
+│   │   │       ├── index.js
+│   │   │       ├── mockWordPressClient.js
+│   │   │       └── wordpressRestClient.js
+│   │   ├── publication/       # MOD-008/009: scheduler, dispatcher, reconciler
+│   │   │   ├── index.js
+│   │   │   ├── publicationScheduler.js
+│   │   │   ├── publicationDispatcher.js
+│   │   │   └── publicationReconciler.js
+│   │   ├── reconciliation/    # backward-compat re-export facade
 │   │   ├── auditReporting/    # MOD-010: structured audit events, cost, reports
 │   │   └── measurement/       # Boundary importer untuk analytics/revenue
 │   ├── pipeline/
-│   │   ├── runner.js          # End-to-end orchestration runner
-│   │   └── factory.js         # Dependency injection factory
+│   │   ├── runner.js          # Coordinator orchestration runner
+│   │   ├── factory.js         # Dependency injection factory
+│   │   └── stages/            # Focused pipeline stage executors
+│   │       ├── candidateStage.js
+│   │       ├── researchStage.js
+│   │       ├── articleStage.js
+│   │       ├── qualityStage.js
+│   │       └── publicationStage.js
 │   └── cli/
 │       └── index.js           # CLI entry point untuk operator
 └── tests/
@@ -83,13 +102,18 @@ Sistem dibangun mengikuti spesifikasi baseline dokumen pada `document contex/`:
     │   ├── wordpressAdapter.test.js
     │   ├── reconciliation.test.js
     │   ├── redaction.test.js
-    │   └── measurement.test.js
+    │   ├── measurement.test.js
+    │   └── liveAdaptersContract.test.js
     ├── integration/           # Integration tests
     │   ├── persistence.test.js
     │   ├── orchestration.test.js
     │   └── repairLoop.test.js
-    └── e2e/                   # 22 Skenario E2E acceptance tests
-        └── e2eScenarios.test.js
+    └── e2e/                   # 22 Skenario E2E acceptance tests dipisah per concern
+        ├── pipelineSuccess.test.js
+        ├── qualityGateAndRetry.test.js
+        ├── wordpressReconciliation.test.js
+        ├── recovery.test.js
+        └── operationalSafety.test.js
 ```
 
 ---

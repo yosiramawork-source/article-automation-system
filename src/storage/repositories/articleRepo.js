@@ -112,6 +112,14 @@ export class ArticleRepository {
     return rows.map((r) => this._mapVersionRow(r));
   }
 
+  findVersionsByFingerprintExcludingArticle(contentFingerprint, articleId) {
+    const rows = this.db.prepare(`
+      SELECT * FROM article_versions
+      WHERE content_fingerprint = ? AND article_id != ?
+    `).all(contentFingerprint, articleId);
+    return rows.map((r) => this._mapVersionRow(r));
+  }
+
   updateEditorialStatus(articleId, status) {
     if (!Object.values(EDITORIAL_STATUS).includes(status)) {
       throw new ValidationError(`Invalid editorial status: ${status}`);
