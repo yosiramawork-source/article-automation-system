@@ -38,6 +38,7 @@ function setupEnvironment() {
     eventRepo,
     wpAdapter,
     jobCoordinator,
+    defaultStatus: 'publish',
   });
 
   const cand = candidateRepo.create({

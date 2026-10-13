@@ -10,7 +10,7 @@ import { PublicationReconciler, mapWordPressStatus } from './publicationReconcil
 export { PublicationScheduler, PublicationDispatcher, PublicationReconciler, mapWordPressStatus };
 
 export class PublicationManager {
-  constructor({ publicationRepo, articleRepo, gateRepo, jobRepo, eventRepo, wpAdapter, jobCoordinator }) {
+  constructor({ publicationRepo, articleRepo, gateRepo, jobRepo, eventRepo, wpAdapter, jobCoordinator, defaultStatus = 'draft' }) {
     this.publicationRepo = publicationRepo;
     this.articleRepo = articleRepo;
     this.gateRepo = gateRepo;
@@ -33,6 +33,7 @@ export class PublicationManager {
       gateRepo: this.gateRepo,
       wpAdapter: this.wpAdapter,
       eventRepo: this.eventRepo,
+      defaultStatus: defaultStatus || 'draft',
     });
 
     this.reconciler = new PublicationReconciler({

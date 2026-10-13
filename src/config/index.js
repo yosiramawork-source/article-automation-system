@@ -33,6 +33,7 @@ export function loadConfig(overrides = {}) {
       applicationPassword: overrides.wordpress?.applicationPassword || process.env.WP_APP_PASSWORD || '',
       timeoutMs: Number(overrides.wordpress?.timeoutMs || process.env.WP_TIMEOUT_MS || 10000),
       mockMode: overrides.wordpress?.mockMode ?? (process.env.WP_MOCK_MODE !== 'false'),
+      defaultStatus: overrides.wordpress?.defaultStatus || process.env.WP_DEFAULT_STATUS || 'draft',
     },
 
     aiProvider: {
@@ -40,6 +41,7 @@ export function loadConfig(overrides = {}) {
       providerRef: overrides.aiProvider?.providerRef || process.env.AI_PROVIDER_REF || 'mock_provider',
       apiKey: overrides.aiProvider?.apiKey || process.env.AI_API_KEY || '',
       model: overrides.aiProvider?.model || process.env.AI_MODEL || 'mock-gpt-v1',
+      baseUrl: (overrides.aiProvider?.baseUrl || process.env.AI_BASE_URL || 'https://api.openai.com/v1').replace(/\/+$/, ''),
       timeoutMs: Number(overrides.aiProvider?.timeoutMs || process.env.AI_TIMEOUT_MS || 15000),
       mockMode: overrides.aiProvider?.mockMode ?? (process.env.AI_MOCK_MODE !== 'false'),
     },
@@ -69,6 +71,10 @@ export function validateConfig(config) {
 
   if (config.retry.maxAttempts !== 4) {
     issues.push('maxAttempts must be strictly 4 according to RULE-029 and INV-010');
+  }
+
+  if (config.wordpress.defaultStatus && !['draft', 'publish', 'future'].includes(config.wordpress.defaultStatus)) {
+    issues.push(`Invalid wordpress defaultStatus "${config.wordpress.defaultStatus}": must be draft, publish, or future`);
   }
 
   // If WordPress is not in mock mode, require valid endpoint and auth

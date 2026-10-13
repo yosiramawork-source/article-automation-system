@@ -107,6 +107,27 @@ export class PublicationReconciler {
     }
 
     // Evaluate reconciliation findings
+    const targetStatus = pub.response_summary?.targetStatus;
+
+    if (remotePost && targetStatus && targetStatus !== remotePost.status) {
+      // Conflict between local expectation and remote status (RULE-036)
+      const mappedStatus = mapWordPressStatus(remotePost.status);
+      this.publicationRepo.recordResponse(publicationId, {
+        requestStatus: pub.request_status,
+        wordpressStatus: mappedStatus,
+        reconciliation_status: RECONCILIATION_STATUS.UNRESOLVED,
+        error: { message: `Remote status conflict: expected ${targetStatus}, observed ${remotePost.status}` },
+      });
+
+      this.jobCoordinator.handleFailure(
+        pub.job_id,
+        new Error(`Conflict: remote post observed in status ${remotePost.status}, expected ${targetStatus}`),
+        { retryable: false }
+      );
+
+      return this.publicationRepo.findById(publicationId);
+    }
+
     if (remotePost && remotePost.status === 'publish') {
       // Independent external confirmation obtained! (INV-012, RULE-035)
       const confirmed = this.publicationRepo.confirmPublication(publicationId, remotePost.id);
@@ -148,6 +169,30 @@ export class PublicationReconciler {
           outcome: 'RESOLVED',
           related_refs: { publicationId, wordpressPostId: remotePost.id, jobId: pub.job_id },
           safe_details: { postTitle: remotePost.title, confirmedAt: confirmed.confirmed_at, scheduledStatus: 'future' },
+        });
+      }
+
+      return confirmed;
+    }
+
+    if (remotePost && remotePost.status === 'draft') {
+      // Independent external draft confirmation obtained! (INV-012, RULE-035)
+      const confirmed = this.publicationRepo.confirmDraftPublication(publicationId, remotePost.id);
+      this.jobCoordinator.completeExecution(pub.job_id, {
+        wordpressPostId: remotePost.id,
+        reconciled: true,
+        draft: true,
+      });
+
+      if (this.eventRepo) {
+        this.eventRepo.logEvent({
+          event_id: generateId('ev'),
+          severity: 'INFO',
+          event_type: 'PUBLICATION_DRAFT_CONFIRMED',
+          stage: 'reconciliation',
+          outcome: 'RESOLVED',
+          related_refs: { publicationId, wordpressPostId: remotePost.id, jobId: pub.job_id },
+          safe_details: { postTitle: remotePost.title, confirmedAt: confirmed.confirmed_at, status: 'draft' },
         });
       }
 

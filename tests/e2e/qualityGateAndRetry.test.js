@@ -39,7 +39,7 @@ test('E2E Scenario 04: Mandatory quality gate failure stops pipeline and prevent
 
 // Scenario 5: Retry succeeds (AC-003, RULE-029)
 test('E2E Scenario 05: Retry succeeds when repairable defect is fixed within 4 attempts', async () => {
-  const pipeline = createPipeline({ configOverrides: { storage: { inMemory: true } } });
+  const pipeline = createPipeline({ configOverrides: { storage: { inMemory: true }, wordpress: { defaultStatus: 'publish' } } });
 
   let generationCount = 0;
   pipeline.adapters.generatorAdapter.generateDraft = async (cand) => {

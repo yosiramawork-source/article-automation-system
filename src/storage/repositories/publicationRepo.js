@@ -169,6 +169,21 @@ export class PublicationRepository {
     return this.findById(publicationId);
   }
 
+  confirmDraftPublication(publicationId, wordpressPostId, confirmedAt = null) {
+    const now = confirmedAt || new Date().toISOString();
+    const stmt = this.db.prepare(`
+      UPDATE publication_records
+      SET wordpress_post_id = ?,
+          wordpress_status = 'DRAFT',
+          reconciliation_status = 'RESOLVED',
+          confirmed_at = ?,
+          updated_at = ?
+      WHERE publication_id = ?
+    `);
+    stmt.run(wordpressPostId, now, now, publicationId);
+    return this.findById(publicationId);
+  }
+
   _mapRow(row) {
     return {
       publication_id: row.publication_id,

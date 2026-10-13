@@ -17,7 +17,7 @@ export class GeneratorAdapter {
   constructor(options = {}) {
     this.mockMode = options.mockMode !== false;
     this.apiKey = options.apiKey || '';
-    this.baseUrl = options.baseUrl || 'https://api.openai.com/v1';
+    this.baseUrl = (options.baseUrl || 'https://api.openai.com/v1').replace(/\/+$/, '');
     this.model = options.model || 'gpt-4o-mini';
     this.timeoutMs = Number(options.timeoutMs || 30000);
     this.costPer1kPrompt = Number(options.costPer1kPrompt || 0.00015);

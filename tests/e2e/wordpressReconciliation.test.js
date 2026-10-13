@@ -49,7 +49,7 @@ test('E2E Scenario 10: Transport success sets RESPONSE_RECORDED and remains UNKN
 
 // Scenario 11: Same article exists before retry (INV-005, RULE-036)
 test('E2E Scenario 11: Matching remote post discovered before retry prevents duplicate creation', async () => {
-  const pipeline = createPipeline({ configOverrides: { storage: { inMemory: true } } });
+  const pipeline = createPipeline({ configOverrides: { storage: { inMemory: true }, wordpress: { defaultStatus: 'publish' } } });
 
   pipeline.adapters.wpAdapter.setSimulatedError('TIMEOUT');
   const result = await pipeline.runner.runPipelineForCandidate(
@@ -73,7 +73,7 @@ test('E2E Scenario 11: Matching remote post discovered before retry prevents dup
 
 // Scenario 12: Remote publish succeeds, local recording fails (crash simulation)
 test('E2E Scenario 12: Recovery resolves remote publish after local persistence crash without re-dispatching', async () => {
-  const pipeline = createPipeline({ configOverrides: { storage: { inMemory: true } } });
+  const pipeline = createPipeline({ configOverrides: { storage: { inMemory: true }, wordpress: { defaultStatus: 'publish' } } });
 
   const result = await pipeline.runner.runPipelineForCandidate(
     { topic: 'Crash Recovery Topic', discovery: { origin: 'test' } },
@@ -154,7 +154,7 @@ test('E2E Scenario 15: Inadequate WP query capability marks UNRESOLVED and place
 
 // Scenario 16: Local/remote status conflict -> UNRESOLVED (RULE-036)
 test('E2E Scenario 16: Conflict between local expectation and remote status yields UNRESOLVED', async () => {
-  const pipeline = createPipeline({ configOverrides: { storage: { inMemory: true } } });
+  const pipeline = createPipeline({ configOverrides: { storage: { inMemory: true }, wordpress: { defaultStatus: 'publish' } } });
 
   const result = await pipeline.runner.runPipelineForCandidate(
     { topic: 'Conflict Status Topic', discovery: { origin: 'test' } },

@@ -56,7 +56,16 @@ export function createPipeline(options = {}) {
   const articleWorkspace = new ArticleWorkspace({ articleRepo, candidateRepo, eventRepo, costRepo, generatorAdapter });
   const jobCoordinator = new JobCoordinator({ jobRepo, eventRepo, config: config.quotaLimits });
   const qualityManager = new QualityRepairManager({ gateRepo, articleRepo, researchRepo, candidateRepo, eventRepo, jobCoordinator });
-  const publicationManager = new PublicationManager({ publicationRepo, articleRepo, gateRepo, jobRepo, eventRepo, wpAdapter, jobCoordinator });
+  const publicationManager = options.publicationManager || new PublicationManager({
+    publicationRepo,
+    articleRepo,
+    gateRepo,
+    jobRepo,
+    eventRepo,
+    wpAdapter,
+    jobCoordinator,
+    defaultStatus: config.wordpress?.defaultStatus || 'draft',
+  });
   const auditReporting = new AuditReporting({ eventRepo, costRepo, jobRepo, articleRepo, gateRepo, publicationRepo });
   const measurementImporter = new MeasurementImporter({ measurementRepo, eventRepo });
 

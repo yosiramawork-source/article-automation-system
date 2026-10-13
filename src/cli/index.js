@@ -89,6 +89,11 @@ async function main() {
       const mode = config.wordpress?.mockMode !== false && config.aiProvider?.mockMode !== false ? 'MOCK' : 'LIVE';
       console.log(`Starting pipeline run for topic: "${topic}" (Category: ${category}) [MODE: ${mode}]`);
 
+      const isPublish = process.argv.includes('--publish');
+      const futureArg = process.argv.find((a) => a.startsWith('--future='));
+      const targetStatus = isPublish ? 'publish' : (futureArg ? 'future' : (config.wordpress?.defaultStatus || 'draft'));
+      const targetDate = futureArg ? futureArg.split('=')[1] : null;
+
       const pipeline = createPipeline({ config });
       try {
         const result = await pipeline.runner.runPipelineForCandidate({
@@ -96,6 +101,11 @@ async function main() {
           category,
           discovery: { origin: 'cli_manual', context: 'operator trigger' },
           opportunityInputs: { search_intent: 'high', competition: 'low', demand: 15 },
+        }, {
+          publicationOptions: {
+            status: targetStatus,
+            ...(targetDate ? { date: targetDate } : {}),
+          },
         });
 
         console.log('PIPELINE RESULT STATUS:', result.status);
@@ -226,11 +236,16 @@ async function main() {
     }
 
     case 'process-queue': {
-      const rawLimit = process.argv[3] !== undefined ? process.argv[3] : 5;
+      const isPublish = process.argv.includes('--publish');
+      const targetStatus = isPublish ? 'publish' : (config.wordpress?.defaultStatus || 'draft');
+      const nonFlagArgs = process.argv.slice(3).filter((a) => !a.startsWith('--'));
+      const rawLimit = nonFlagArgs[0] !== undefined ? nonFlagArgs[0] : 5;
       const pipeline = createPipeline({ config });
       try {
-        console.log(`Starting batch queue processing (requested limit: ${rawLimit})...`);
-        const summary = await pipeline.queueProcessor.processQueue(rawLimit);
+        console.log(`Starting batch queue processing (requested limit: ${rawLimit}, status: ${targetStatus})...`);
+        const summary = await pipeline.queueProcessor.processQueue(rawLimit, {
+          publicationOptions: { status: targetStatus },
+        });
         console.log('BATCH QUEUE PROCESSING FINISHED:');
         console.table({
           Processed: summary.processed,
@@ -258,16 +273,16 @@ Mesin Artikel Otomatis V1 - Command Line Interface
 Usage: node src/cli/index.js <command> [arguments]
 
 Available commands:
-  validate-config               Validate current environment configuration
-  discover-feed <url> [cat]     Discover topics from public RSS/Atom feed
-  process-queue [limit]         Process batch queue of eligible candidates up to limit
-  run-pipeline [topic] [cat]    Run single full pipeline execution for candidate
-  job-status                    Inspect active and historical pipeline jobs
-  gate-status <version_id>      Inspect Quality Gate results for a version
-  publication-status            Inspect WordPress publications and reconciliation states
-  report                        Show operational report (jobs, costs, events)
-  recover                       Resume deferred or interrupted jobs
-  help                          Show this help message
+  validate-config                          Validate current environment configuration
+  discover-feed <url> [cat] [--ingest]     Discover topics from public RSS/Atom feed
+  process-queue [limit] [--publish]        Process batch queue (default status: draft)
+  run-pipeline [topic] [cat] [--publish]   Run single pipeline execution (default status: draft)
+  job-status                               Inspect active and historical pipeline jobs
+  gate-status <version_id>                 Inspect Quality Gate results for a version
+  publication-status                       Inspect WordPress publications and reconciliation states
+  report                                   Show operational report (jobs, costs, events)
+  recover                                  Resume deferred or interrupted jobs
+  help                                     Show this help message
       `.trim());
       break;
     }

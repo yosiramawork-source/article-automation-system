@@ -14,12 +14,13 @@ import {
 } from '../../core/constants.js';
 
 export class PublicationDispatcher {
-  constructor({ publicationRepo, articleRepo, gateRepo, wpAdapter, eventRepo }) {
+  constructor({ publicationRepo, articleRepo, gateRepo, wpAdapter, eventRepo, defaultStatus = 'draft' }) {
     this.publicationRepo = publicationRepo;
     this.articleRepo = articleRepo;
     this.gateRepo = gateRepo;
     this.wpAdapter = wpAdapter;
     this.eventRepo = eventRepo;
+    this.defaultStatus = defaultStatus || 'draft';
   }
 
   async dispatchPublication(publicationId, options = {}) {
@@ -53,12 +54,13 @@ export class PublicationDispatcher {
 
     // Step 2: Dispatch request to WordPress
     try {
+      const targetStatus = options.status || this.defaultStatus || 'draft';
       const response = await this.wpAdapter.createPost({
         operationKey: pub.operation_key,
         title: version.title,
         content: version.body,
         slug: version.slug,
-        status: options.status || 'publish',
+        status: targetStatus,
         date: options.date || options.scheduledDate || null,
       });
 
@@ -68,7 +70,7 @@ export class PublicationDispatcher {
         wordpressStatus: WORDPRESS_STATUS.UNKNOWN, // Observed status remains UNKNOWN until independent query/reconciliation!
         reconciliation_status: RECONCILIATION_STATUS.PENDING,
         wordpressPostId: response.id,
-        responseSummary: { statusCode: 200, id: response.id },
+        responseSummary: { statusCode: 200, id: response.id, targetStatus },
       });
 
       if (this.eventRepo) {

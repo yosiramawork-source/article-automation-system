@@ -16,7 +16,7 @@ import {
 
 // Scenario 1: Success path (AC-001)
 test('E2E Scenario 01: Success path through candidate -> research -> version -> gate PASS -> WP publish -> reconciliation', async () => {
-  const pipeline = createPipeline({ configOverrides: { storage: { inMemory: true } } });
+  const pipeline = createPipeline({ configOverrides: { storage: { inMemory: true }, wordpress: { defaultStatus: 'publish' } } });
 
   const result = await pipeline.runner.runPipelineForCandidate({
     topic: 'How to Build an Efficient Home Compost System',
