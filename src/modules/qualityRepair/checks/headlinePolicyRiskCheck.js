@@ -28,7 +28,7 @@ export function runHeadlinePolicyRiskCheck({ version }) {
     mandatory: true,
     outcome: 'PASS',
     evidence_refs: [],
-    finding: 'Headline is aligned and compliant with publication policies',
+    finding: 'Heuristic compliance check passed: headline is aligned and contains no flagged high-risk terms',
     repairable: false,
   };
 }

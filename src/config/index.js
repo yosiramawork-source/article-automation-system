@@ -20,6 +20,11 @@ export function loadConfig(overrides = {}) {
       inMemory: Boolean(overrides.storage?.inMemory ?? overrides.inMemory),
     },
 
+    discovery: {
+      mockMode: overrides.discovery?.mockMode ?? (process.env.DISCOVERY_MOCK_MODE !== 'false'),
+      timeoutMs: Number(overrides.discovery?.timeoutMs || process.env.DISCOVERY_TIMEOUT_MS || 10000),
+    },
+
     wordpress: {
       enabled: overrides.wordpress?.enabled ?? (process.env.WP_ENABLED === 'true'),
       targetSiteRef: overrides.wordpress?.targetSiteRef || process.env.WP_TARGET_SITE_REF || 'wordpress_test_site',

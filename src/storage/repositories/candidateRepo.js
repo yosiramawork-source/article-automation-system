@@ -63,6 +63,10 @@ export class CandidateRepository {
     if (filter.status) {
       sql += ' WHERE candidate_status = ?';
       params.push(filter.status);
+    } else if (filter.statuses && Array.isArray(filter.statuses) && filter.statuses.length > 0) {
+      const placeholders = filter.statuses.map(() => '?').join(', ');
+      sql += ` WHERE candidate_status IN (${placeholders})`;
+      params.push(...filter.statuses);
     }
     sql += ' ORDER BY created_at ASC';
     const rows = this.db.prepare(sql).all(...params);

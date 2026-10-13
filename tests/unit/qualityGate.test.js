@@ -225,3 +225,45 @@ test('QualityRepairManager & Prioritas 5: Adversarial checks reject repetitive f
   assert.strictEqual(resLive.decision, GATE_DECISION.HOLD);
 });
 
+test('QualityRepairManager: Conflicting research evidence fails source_traceability check', () => {
+  const db = createDatabase({ inMemory: true });
+  const candidateRepo = new CandidateRepository(db);
+  const articleRepo = new ArticleRepository(db);
+  const researchRepo = new ResearchRepository(db);
+  const gateRepo = new GateRepository(db);
+  const eventRepo = new EventRepository(db);
+  const manager = new QualityRepairManager({
+    gateRepo,
+    articleRepo,
+    researchRepo,
+    candidateRepo,
+    eventRepo,
+  });
+
+  candidateRepo.create({ candidate_id: 'c_conflict', topic: 'Heat Pump COP', dedupe_key: 'hp-cop' });
+  articleRepo.createArticle({ article_id: 'a_conflict', candidate_id: 'c_conflict' });
+
+  const conflictResearch = researchRepo.create({
+    research_id: 'r_conflict',
+    candidate_id: 'c_conflict',
+    source: { url: 'https://reliable-source.org/study' },
+    evidence_items: [{ claim_ref: 'claim_1', support: 'data' }],
+    verification_status: 'CONFLICTING',
+    conflicts: ['Study A claims 3.5 COP while Study B claims 1.8 COP under identical conditions'],
+  });
+
+  const ver = articleRepo.createVersion({
+    article_version_id: 'v_conflict',
+    article_id: 'a_conflict',
+    title: 'Heat Pump COP Analysis',
+    slug: 'heat-pump-cop',
+    body: '## Introduction\nDetailed substantive article text.\n## Section\nFurther discussion.\n## Conclusion\nEnd.',
+    research_refs: [conflictResearch.research_id],
+  });
+
+  const res = manager.evaluateVersion(ver.article_version_id);
+  const checkSrc = res.checks.find((c) => c.name === 'source_traceability');
+  assert.strictEqual(checkSrc.outcome, 'FAIL');
+  assert.ok(checkSrc.finding.includes('Conflicting'));
+});
+

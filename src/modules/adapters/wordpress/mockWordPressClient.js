@@ -26,14 +26,35 @@ export class MockWordPressClient {
     this.conclusiveAbsenceProven = Boolean(proven);
   }
 
-  async createPost({ operationKey, title, content, slug, status = 'publish' }) {
+  async createPost({ operationKey, title, content, slug, status = 'publish', date = null }) {
+    const allowedStatuses = ['draft', 'publish', 'future'];
+    if (!allowedStatuses.includes(status)) {
+      throw new PublicationError(`Invalid WordPress post status "${status}": must be draft, publish, or future`);
+    }
+
+    let publishDate = date;
+    if (status === 'future') {
+      if (!date) {
+        throw new PublicationError('WordPress future-date publishing requires a valid future date ISO string');
+      }
+      const parsedDate = new Date(date);
+      if (isNaN(parsedDate.getTime())) {
+        throw new PublicationError('Invalid date format for future publication: must be a valid ISO 8601 string');
+      }
+      if (parsedDate.getTime() <= Date.now()) {
+        throw new PublicationError('Scheduled publication date must be in the future');
+      }
+      publishDate = parsedDate.toISOString();
+    }
+
     if (this.simulatedError === 'TIMEOUT' || this.simulatedError === 'TIMEOUT_AFTER_SEND') {
       const postId = `mock_wp_post_${Math.floor(Math.random() * 900000 + 100000)}`;
       this.mockRemotePosts.set(operationKey, {
         id: postId,
         title,
         slug,
-        status: 'publish',
+        status,
+        date: publishDate,
         operation_key: operationKey,
       });
       throw new TimeoutError('Request timed out after dispatch to WordPress');
@@ -49,7 +70,8 @@ export class MockWordPressClient {
         id: postId,
         title,
         slug,
-        status: 'publish',
+        status,
+        date: publishDate,
         operation_key: operationKey,
       });
       throw new TimeoutError('Response dropped or lost after successful server creation');
@@ -76,6 +98,7 @@ export class MockWordPressClient {
         title: existing.title,
         slug: existing.slug,
         status: existing.status,
+        date: existing.date,
         isDuplicate: true,
         environment: 'MOCK',
       };
@@ -86,7 +109,8 @@ export class MockWordPressClient {
       id: postId,
       title,
       slug,
-      status: status === 'publish' ? 'publish' : 'draft',
+      status,
+      date: publishDate || new Date().toISOString(),
       operation_key: operationKey,
     };
     this.mockRemotePosts.set(operationKey, remotePost);
@@ -96,7 +120,7 @@ export class MockWordPressClient {
       title,
       slug,
       status: remotePost.status,
-      date: new Date().toISOString(),
+      date: remotePost.date,
       environment: 'MOCK',
     };
   }

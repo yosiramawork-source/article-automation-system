@@ -4,7 +4,14 @@
  * References: RULE-016, RULE-018
  */
 
-import { GenerationError, AuthenticationError, RateLimitError, TimeoutError } from '../../core/errors.js';
+import {
+  GenerationError,
+  AuthenticationError,
+  RateLimitError,
+  TimeoutError,
+  ExternalServerError,
+} from '../../core/errors.js';
+import { redactSecrets } from '../../core/utils.js';
 
 export class GeneratorAdapter {
   constructor(options = {}) {
@@ -27,7 +34,7 @@ export class GeneratorAdapter {
       if (this.fixtures.has(candidate.candidate_id)) {
         const fixture = this.fixtures.get(candidate.candidate_id);
         if (fixture instanceof Error) throw fixture;
-        return this.validateOutput(fixture);
+        return this.validateOutput(fixture, candidate);
       }
 
       // Default mock article generator
@@ -110,7 +117,7 @@ Respond ONLY with the JSON object.`;
       if (err.name === 'TimeoutError' || err.name === 'AbortError') {
         throw new TimeoutError(`AI model generation request timed out after ${this.timeoutMs}ms`);
       }
-      throw new TimeoutError(`Network transport error to AI provider: ${err.message}`);
+      throw new TimeoutError(`Network transport error to AI provider: ${redactSecrets(err.message)}`);
     }
 
     if (response.status === 401 || response.status === 403) {
@@ -120,14 +127,31 @@ Respond ONLY with the JSON object.`;
     }
 
     if (response.status === 429) {
+      const retryAfter = response.headers.get('retry-after');
+      const retryAfterSeconds = retryAfter ? (isNaN(Number(retryAfter)) ? 60 : Number(retryAfter)) : null;
       throw new RateLimitError('AI provider rate limit reached (HTTP 429)', {
         statusCode: 429,
+        retryAfterSeconds,
+      });
+    }
+
+    if (response.status === 504) {
+      const errBody = await response.text();
+      throw new TimeoutError(`AI provider gateway timeout (HTTP 504): ${redactSecrets(errBody)}`, {
+        statusCode: 504,
+      });
+    }
+
+    if (response.status >= 500) {
+      const errBody = await response.text();
+      throw new ExternalServerError(`AI provider server error (HTTP ${response.status}): ${redactSecrets(errBody)}`, {
+        statusCode: response.status,
       });
     }
 
     if (!response.ok) {
       const errBody = await response.text();
-      throw new GenerationError(`AI provider returned HTTP ${response.status}: ${errBody}`, {
+      throw new GenerationError(`AI provider returned HTTP ${response.status}: ${redactSecrets(errBody)}`, {
         statusCode: response.status,
       });
     }
@@ -144,12 +168,17 @@ Respond ONLY with the JSON object.`;
       const jsonStr = rawContent.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '').trim();
       parsed = JSON.parse(jsonStr);
     } catch (err) {
-      throw new GenerationError(`Failed to parse structured JSON from AI provider: ${err.message}`);
+      throw new GenerationError(`Failed to parse structured JSON from AI provider: ${redactSecrets(err.message)}`);
     }
 
-    const promptTokens = data.usage?.prompt_tokens || 0;
-    const completionTokens = data.usage?.completion_tokens || 0;
-    const costAmount = (promptTokens / 1000) * this.costPer1kPrompt + (completionTokens / 1000) * this.costPer1kCompletion;
+    const hasUsage = Boolean(data.usage && typeof data.usage.prompt_tokens === 'number');
+    const promptTokens = hasUsage ? data.usage.prompt_tokens : 0;
+    const completionTokens = hasUsage ? (data.usage.completion_tokens || 0) : 0;
+    const hasPricing = Boolean(this.costPer1kPrompt > 0 || this.costPer1kCompletion > 0);
+    const costAmount = (hasUsage && hasPricing)
+      ? ((promptTokens / 1000) * this.costPer1kPrompt + (completionTokens / 1000) * this.costPer1kCompletion)
+      : null;
+    const costStatus = (hasUsage && hasPricing) ? 'ACTUAL' : 'UNAVAILABLE';
 
     const draft = {
       title: parsed.title,
@@ -161,14 +190,15 @@ Respond ONLY with the JSON object.`;
         promptTokens,
         completionTokens,
         costAmount,
-        valueKind: promptTokens > 0 ? 'ACTUAL' : 'ESTIMATED',
+        costStatus,
+        valueKind: hasUsage ? 'ACTUAL' : 'UNAVAILABLE',
       },
     };
 
     return this.validateOutput(draft);
   }
 
-  validateOutput(output) {
+  validateOutput(output, candidate = {}) {
     if (!output) {
       throw new GenerationError('Generation output is empty or null');
     }
@@ -177,6 +207,9 @@ Respond ONLY with the JSON object.`;
     }
     if (!output.body || typeof output.body !== 'string' || output.body.trim().length < 50) {
       throw new GenerationError('Generated output body is empty, truncated, or insufficient in length');
+    }
+    if (!output.slug || typeof output.slug !== 'string') {
+      output.slug = candidate.dedupe_key || 'draft-slug';
     }
 
     return output;

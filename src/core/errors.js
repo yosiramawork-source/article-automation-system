@@ -79,6 +79,12 @@ export class ReconciliationError extends DomainError {
   }
 }
 
+export class ExternalServerError extends DomainError {
+  constructor(message, details = {}) {
+    super(message, 'EXTERNAL_SERVER_ERROR', details);
+  }
+}
+
 export function classifyError(error) {
   if (error instanceof DomainError) {
     return error.classification;

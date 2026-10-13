@@ -16,6 +16,7 @@ import { MeasurementRepository } from '../storage/repositories/measurementRepo.j
 
 import { CandidateIntake } from '../modules/candidateIntake/index.js';
 import { OpportunityRanking } from '../modules/ranking/index.js';
+import { DiscoveryAdapter } from '../modules/adapters/discoveryAdapter.js';
 import { ResearchSourceAdapter } from '../modules/adapters/sourceAdapter.js';
 import { ResearchManager } from '../modules/research/index.js';
 import { GeneratorAdapter } from '../modules/adapters/generatorAdapter.js';
@@ -27,6 +28,7 @@ import { PublicationManager } from '../modules/reconciliation/index.js';
 import { AuditReporting } from '../modules/auditReporting/index.js';
 import { MeasurementImporter } from '../modules/measurement/index.js';
 import { PipelineRunner } from './runner.js';
+import { QueueProcessor } from './queueProcessor.js';
 import { loadConfig } from '../config/index.js';
 
 export function createPipeline(options = {}) {
@@ -43,6 +45,7 @@ export function createPipeline(options = {}) {
   const costRepo = new CostRepository(db);
   const measurementRepo = new MeasurementRepository(db);
 
+  const discoveryAdapter = options.discoveryAdapter || new DiscoveryAdapter(config.discovery || {});
   const sourceAdapter = options.sourceAdapter || new ResearchSourceAdapter(config.source || {});
   const generatorAdapter = options.generatorAdapter || new GeneratorAdapter(config.aiProvider || {});
   const wpAdapter = options.wpAdapter || new WordPressAdapter(config.wordpress || {});
@@ -77,6 +80,17 @@ export function createPipeline(options = {}) {
     auditReporting,
   });
 
+  const queueProcessor = new QueueProcessor({
+    candidateRepo,
+    jobRepo,
+    publicationRepo,
+    ranking,
+    runner,
+    jobCoordinator,
+    auditReporting,
+    eventRepo,
+  });
+
   return {
     config,
     db,
@@ -92,6 +106,7 @@ export function createPipeline(options = {}) {
       measurementRepo,
     },
     adapters: {
+      discoveryAdapter,
       sourceAdapter,
       generatorAdapter,
       wpAdapter,
@@ -108,5 +123,6 @@ export function createPipeline(options = {}) {
       measurementImporter,
     },
     runner,
+    queueProcessor,
   };
 }

@@ -48,8 +48,8 @@ export class PublicationManager {
     return this.scheduler.schedulePublication(articleVersionId, targetSiteRef);
   }
 
-  async dispatchPublication(publicationId) {
-    return this.dispatcher.dispatchPublication(publicationId);
+  async dispatchPublication(publicationId, options = {}) {
+    return this.dispatcher.dispatchPublication(publicationId, options);
   }
 
   async reconcilePublication(publicationId) {

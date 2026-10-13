@@ -10,7 +10,7 @@
     "test:integration": "node --test tests/integration/*.test.js",
     "test:e2e": "node --test tests/e2e/*.test.js",
     "cli": "node src/cli/index.js",
-    "check": "node --check src/cli/index.js"
+    "check": "node -e \"const fs=require('fs'),path=require('path'),{execSync}=require('child_process');function g(d){let r=[];for(let e of fs.readdirSync(d,{withFileTypes:true})){let p=path.join(d,e.name);e.isDirectory()?r.push(...g(p)):e.name.endsWith('.js')&&r.push(p)}return r}for(let f of [...g('src'),...g('tests')])execSync('node --check \\\"'+f+'\\\"');console.log('All JS files passed syntax check');\""
   },
   "keywords": [
     "article-automation",

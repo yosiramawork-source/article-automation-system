@@ -60,6 +60,22 @@ export function runSourceTraceabilityCheck({ version, researchRepo, options = {}
     };
   }
 
+  const hasConflictingEvidence = researchRecords.some(
+    (r) => r.verification_status === 'CONFLICTING' || (Array.isArray(r.conflicts) && r.conflicts.length > 0)
+  );
+
+  if (hasConflictingEvidence) {
+    return {
+      name: 'source_traceability',
+      mandatory: true,
+      outcome: 'FAIL',
+      evidence_refs: version.research_refs,
+      finding: 'Conflicting or contradictory evidence detected across research sources',
+      repairable: true,
+      repair_guidance: 'Reconcile conflicting claims or update draft to reflect factual consensus',
+    };
+  }
+
   if (missingEvidenceItems || !hasSufficientEvidence) {
     return {
       name: 'source_traceability',
@@ -77,7 +93,7 @@ export function runSourceTraceabilityCheck({ version, researchRepo, options = {}
     mandatory: true,
     outcome: 'PASS',
     evidence_refs: version.research_refs,
-    finding: 'Material claims supported by traceable research records and evidence items',
+    finding: 'Heuristic check passed: Material claims supported by traceable research records and evidence items',
     repairable: false,
   };
 }

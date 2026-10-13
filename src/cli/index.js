@@ -7,6 +7,7 @@
 
 import { createPipeline } from '../pipeline/factory.js';
 import { loadConfig, validateConfig, getSafeConfigSummary } from '../config/index.js';
+import { DiscoveryAdapter } from '../modules/adapters/discoveryAdapter.js';
 import { safeJsonStringify } from '../core/utils.js';
 
 const command = process.argv[2] || 'help';
@@ -23,6 +24,61 @@ async function main() {
       } catch (err) {
         console.error('ERROR: Configuration invalid:', err.message);
         process.exit(1);
+      }
+      break;
+    }
+
+    case 'discover-feed': {
+      const feedUrl = process.argv[3];
+      const category = process.argv[4] && !process.argv[4].startsWith('--') ? process.argv[4] : 'General';
+      const shouldIngest = process.argv.includes('--ingest');
+      if (!feedUrl) {
+        console.error('Usage: node src/cli/index.js discover-feed <feed_url> [category] [--ingest]');
+        process.exit(1);
+      }
+      const discoveryMode = config.discovery?.mockMode !== false ? 'MOCK' : 'LIVE';
+      console.log(`Discovering topics from feed [MODE: ${discoveryMode}]: ${feedUrl} (Category: ${category})`);
+      if (discoveryMode === 'MOCK') {
+        console.log('NOTICE: Using mock fixture feed items (MOCK/FIXTURE). External web network was not contacted.');
+      }
+      const pipeline = createPipeline({ config });
+      try {
+        const discoveryAdapter = new DiscoveryAdapter({
+          mockMode: config.discovery?.mockMode !== false,
+          timeoutMs: config.discovery?.timeoutMs || 10000,
+          allowLocalhost: config.isTest,
+        });
+        const candidates = await discoveryAdapter.discoverFromFeed(feedUrl, { category });
+        console.log(`Discovered ${candidates.length} candidate topic(s):`);
+        console.table(
+          candidates.map((c) => ({
+            Topic: c.topic,
+            Category: c.category,
+            Origin: c.discovery.origin,
+            SourceUrl: c.discovery.source_url,
+            PublishedAt: c.discovery.entry_published_at,
+          }))
+        );
+
+        if (shouldIngest) {
+          console.log('Ingesting discovered topics into pipeline candidate intake...');
+          let ingestedCount = 0;
+          let skippedCount = 0;
+          for (const cand of candidates) {
+            const intakeResult = pipeline.modules.candidateIntake.intake(cand);
+            if (intakeResult.candidate_status === 'SKIPPED') {
+              skippedCount++;
+            } else {
+              ingestedCount++;
+            }
+          }
+          console.log(`Ingest complete: ${ingestedCount} new candidate(s) added, ${skippedCount} duplicate(s) skipped.`);
+        }
+      } catch (err) {
+        console.error('Feed discovery error:', err.message);
+        process.exit(1);
+      } finally {
+        pipeline.db.close();
       }
       break;
     }
@@ -169,6 +225,31 @@ async function main() {
       break;
     }
 
+    case 'process-queue': {
+      const rawLimit = process.argv[3] !== undefined ? process.argv[3] : 5;
+      const pipeline = createPipeline({ config });
+      try {
+        console.log(`Starting batch queue processing (requested limit: ${rawLimit})...`);
+        const summary = await pipeline.queueProcessor.processQueue(rawLimit);
+        console.log('BATCH QUEUE PROCESSING FINISHED:');
+        console.table({
+          Processed: summary.processed,
+          Succeeded: summary.succeeded,
+          Held: summary.held,
+          Failed: summary.failed,
+          Skipped: summary.skipped,
+          Remaining: summary.remaining,
+          StopReason: summary.stopReason,
+        });
+      } catch (err) {
+        console.error('Batch queue error:', err.message);
+        process.exit(1);
+      } finally {
+        pipeline.db.close();
+      }
+      break;
+    }
+
     case 'help':
     default: {
       console.log(`
@@ -178,6 +259,8 @@ Usage: node src/cli/index.js <command> [arguments]
 
 Available commands:
   validate-config               Validate current environment configuration
+  discover-feed <url> [cat]     Discover topics from public RSS/Atom feed
+  process-queue [limit]         Process batch queue of eligible candidates up to limit
   run-pipeline [topic] [cat]    Run single full pipeline execution for candidate
   job-status                    Inspect active and historical pipeline jobs
   gate-status <version_id>      Inspect Quality Gate results for a version

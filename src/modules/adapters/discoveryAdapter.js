@@ -4,10 +4,14 @@
  * References: RULE-001, RULE-003, INV-001
  */
 
+import { safeHttpFetch } from '../../core/urlSafety.js';
+
 export class DiscoveryAdapter {
   constructor(options = {}) {
     this.mockMode = options.mockMode !== false;
     this.timeoutMs = Number(options.timeoutMs || 10000);
+    this.maxResponseBytes = Number(options.maxResponseBytes || 2 * 1024 * 1024); // 2MB limit
+    this.allowLocalhost = options.allowLocalhost !== false; // permitted for local socket tests unless explicitly disabled
     this.mockFeedItems = options.mockFeedItems || [
       {
         title: 'Energy Efficiency Innovations in Modern Residential Heat Pumps',
@@ -24,13 +28,47 @@ export class DiscoveryAdapter {
     ];
   }
 
+  _validateFeedUrl(feedUrl) {
+    if (!feedUrl || typeof feedUrl !== 'string') {
+      throw new Error('Feed URL is required');
+    }
+    let parsed;
+    try {
+      parsed = new URL(feedUrl);
+    } catch {
+      throw new Error(`Invalid URL format: ${feedUrl}`);
+    }
+
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+      throw new Error(`Forbidden protocol "${parsed.protocol}": only http and https are allowed for feed discovery`);
+    }
+
+    const host = parsed.hostname.toLowerCase();
+    // Protect against private IP spaces / loopback unless explicitly allowed in test
+    if (!this.allowLocalhost) {
+      if (
+        host === 'localhost' ||
+        host === '127.0.0.1' ||
+        host === '::1' ||
+        host.startsWith('10.') ||
+        host.startsWith('192.168.') ||
+        host.startsWith('172.16.') ||
+        host.endsWith('.local') ||
+        host.endsWith('.internal')
+      ) {
+        throw new Error(`Access to private or local network address "${host}" is forbidden`);
+      }
+    }
+    return parsed;
+  }
+
   async discoverFromFeed(feedUrl, { maxItems = 10, category = 'Energy & Home' } = {}) {
     if (this.mockMode) {
       return this.mockFeedItems.slice(0, maxItems).map((item) => ({
         topic: item.title,
         category,
         discovery: {
-          origin: 'FEED_DISCOVERY',
+          origin: 'FEED_FIXTURE',
           source_url: item.link,
           feed_title: item.feedTitle || 'Mock Public Feed',
           entry_published_at: item.pubDate,
@@ -46,37 +84,43 @@ export class DiscoveryAdapter {
     }
 
     // LIVE Feed Discovery
-    if (!feedUrl || (!feedUrl.startsWith('http://') && !feedUrl.startsWith('https://'))) {
-      throw new Error('Valid public HTTP/HTTPS feed URL is required for live discovery');
+    const fetchResult = await safeHttpFetch(feedUrl, {
+      timeoutMs: this.timeoutMs,
+      maxBytes: this.maxResponseBytes,
+      allowLocalhost: this.allowLocalhost,
+      allowedContentTypes: ['xml', 'text', 'rss', 'atom'],
+      headers: {
+        'User-Agent': 'ArticleAutomationEngine/1.0 (Public Feed Reader)',
+        'Accept': 'application/rss+xml, application/atom+xml, application/xml, text/xml',
+      },
+    });
+
+    if (!fetchResult.ok) {
+      throw new Error(`Feed server returned HTTP ${fetchResult.status} for ${feedUrl}`);
     }
 
-    let response;
-    try {
-      response = await fetch(feedUrl, {
-        headers: {
-          'User-Agent': 'ArticleAutomationEngine/1.0 (Public Feed Reader)',
-          'Accept': 'application/rss+xml, application/atom+xml, application/xml, text/xml',
-        },
-        signal: AbortSignal.timeout(this.timeoutMs),
-      });
-    } catch (err) {
-      throw new Error(`Failed to fetch public feed from ${feedUrl}: ${err.message}`);
+    const items = this.parseFeedXml(fetchResult.text);
+
+    // Deduplicate items by link and title
+    const seen = new Set();
+    const deduplicated = [];
+    for (const item of items) {
+      const key = `${item.link}|${item.title}`.toLowerCase();
+      if (!seen.has(key)) {
+        seen.add(key);
+        deduplicated.push(item);
+      }
     }
 
-    if (!response.ok) {
-      throw new Error(`Feed server returned HTTP ${response.status} for ${feedUrl}`);
-    }
+    const finalHostname = new URL(fetchResult.finalUrl).hostname;
 
-    const xmlText = await response.text();
-    const items = this.parseFeedXml(xmlText);
-
-    return items.slice(0, maxItems).map((item) => ({
+    return deduplicated.slice(0, maxItems).map((item) => ({
       topic: item.title,
       category,
       discovery: {
         origin: 'FEED_DISCOVERY',
         source_url: item.link,
-        feed_title: item.feedTitle || new URL(feedUrl).hostname,
+        feed_title: item.feedTitle || finalHostname,
         entry_published_at: item.pubDate || new Date().toISOString(),
         fetched_at: new Date().toISOString(),
       },

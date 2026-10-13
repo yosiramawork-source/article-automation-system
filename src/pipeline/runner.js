@@ -229,6 +229,7 @@ export class PipelineRunner {
       pipelineJob,
       publicationManager: this.publicationManager,
       jobCoordinator: this.jobCoordinator,
+      publicationOptions: options.publicationOptions || {},
     });
 
     const { publicationRecord } = publicationStageResult;

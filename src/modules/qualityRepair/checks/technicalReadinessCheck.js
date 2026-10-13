@@ -27,7 +27,7 @@ export function runTechnicalReadinessCheck({ version }) {
       mandatory: true,
       outcome: 'PASS',
       evidence_refs: [],
-      finding: 'Technical readiness metadata is valid',
+      finding: 'Technical readiness check passed: markdown structure is valid without unrendered template syntax',
       repairable: false,
     };
   }

@@ -88,7 +88,7 @@ export function runValueOriginalityCheck({ version, articleRepo }) {
     mandatory: true,
     outcome: 'PASS',
     evidence_refs: [],
-    finding: 'Draft provides original value, structured sections, and adequate length',
+    finding: 'Heuristic evaluation indicates draft provides structured sections, sufficient length, and no repetitive filler',
     repairable: false,
   };
 }

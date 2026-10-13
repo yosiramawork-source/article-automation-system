@@ -22,7 +22,7 @@ export class PublicationDispatcher {
     this.eventRepo = eventRepo;
   }
 
-  async dispatchPublication(publicationId) {
+  async dispatchPublication(publicationId, options = {}) {
     const pub = this.publicationRepo.findById(publicationId);
     if (!pub) {
       throw new ValidationError(`Publication record not found: ${publicationId}`);
@@ -58,7 +58,8 @@ export class PublicationDispatcher {
         title: version.title,
         content: version.body,
         slug: version.slug,
-        status: 'publish',
+        status: options.status || 'publish',
+        date: options.date || options.scheduledDate || null,
       });
 
       // Transport success recorded, but NOT automatically confirmed! (INV-012, RULE-035)

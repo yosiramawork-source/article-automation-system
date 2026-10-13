@@ -10,12 +10,16 @@ export async function executePublicationStage({
   pipelineJob,
   publicationManager,
   jobCoordinator,
+  publicationOptions = {},
 }) {
   // Step 6: Publication Scheduling
   const { publicationRecord } = publicationManager.schedulePublication(currentVersion.article_version_id);
 
   // Step 7: WordPress Dispatch
-  const dispatchOutcome = await publicationManager.dispatchPublication(publicationRecord.publication_id);
+  const dispatchOutcome = await publicationManager.dispatchPublication(
+    publicationRecord.publication_id,
+    publicationOptions
+  );
 
   // Step 8: Reconciliation
   let reconciledOutcome;

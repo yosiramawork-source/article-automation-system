@@ -4,7 +4,14 @@
  * References: CONTRACT-008, RULE-034, RULE-035, INV-012
  */
 
-import { PublicationError, TimeoutError, AuthenticationError } from '../../../core/errors.js';
+import {
+  PublicationError,
+  TimeoutError,
+  AuthenticationError,
+  RateLimitError,
+  ExternalServerError,
+} from '../../../core/errors.js';
+import { redactSecrets } from '../../../core/utils.js';
 
 export class WordPressRestClient {
   constructor(options = {}) {
@@ -22,9 +29,46 @@ export class WordPressRestClient {
     return `Basic ${Buffer.from(`${this.username}:${this.applicationPassword}`).toString('base64')}`;
   }
 
-  async createPost({ operationKey, title, content, slug, status = 'publish' }) {
+  async createPost({ operationKey, title, content, slug, status = 'draft', date = null }) {
     if (!this.apiUrl || !this.username || !this.applicationPassword) {
       throw new PublicationError('Live WordPress adapter requires active WP apiUrl, username, and applicationPassword');
+    }
+
+    const allowedStatuses = ['draft', 'publish', 'future'];
+    if (!allowedStatuses.includes(status)) {
+      throw new PublicationError(`Invalid WordPress post status "${status}": must be draft, publish, or future`);
+    }
+
+    let publishDate = null;
+    if (status === 'future') {
+      if (!date) {
+        throw new PublicationError('WordPress future-date publishing requires a valid future date ISO string');
+      }
+      const parsedDate = new Date(date);
+      if (isNaN(parsedDate.getTime())) {
+        throw new PublicationError('Invalid date format for future publication: must be a valid ISO 8601 string');
+      }
+      if (parsedDate.getTime() <= Date.now()) {
+        throw new PublicationError('Scheduled publication date must be in the future');
+      }
+      publishDate = parsedDate.toISOString();
+    } else if (date) {
+      const parsedDate = new Date(date);
+      if (isNaN(parsedDate.getTime())) {
+        throw new PublicationError('Invalid date format: must be a valid ISO 8601 string');
+      }
+      publishDate = parsedDate.toISOString();
+    }
+
+    let parsedUrl;
+    try {
+      parsedUrl = new URL(this.apiUrl);
+    } catch {
+      throw new PublicationError(`Invalid WordPress API URL: ${this.apiUrl}`);
+    }
+
+    if (parsedUrl.protocol !== 'http:' && parsedUrl.protocol !== 'https:') {
+      throw new PublicationError(`Forbidden protocol "${parsedUrl.protocol}" for WordPress API: only http and https are allowed`);
     }
 
     const endpoint = `${this.apiUrl.replace(/\/+$/, '')}/wp-json/wp/v2/posts`;
@@ -34,7 +78,8 @@ export class WordPressRestClient {
       title,
       content,
       slug,
-      status: status === 'publish' ? 'publish' : 'draft',
+      status,
+      ...(publishDate ? { date: publishDate } : {}),
     };
 
     let response;
@@ -53,7 +98,7 @@ export class WordPressRestClient {
       if (err.name === 'TimeoutError' || err.name === 'AbortError') {
         throw new TimeoutError(`WordPress request timed out after ${this.timeoutMs}ms`);
       }
-      throw new TimeoutError(`Network transport error to WordPress: ${err.message}`);
+      throw new TimeoutError(`Network transport error to WordPress: ${redactSecrets(err.message)}`);
     }
 
     if (response.status === 401 || response.status === 403) {
@@ -62,9 +107,32 @@ export class WordPressRestClient {
       });
     }
 
+    if (response.status === 429) {
+      const retryAfter = response.headers.get('retry-after');
+      const retryAfterSeconds = retryAfter ? (isNaN(Number(retryAfter)) ? 60 : Number(retryAfter)) : null;
+      throw new RateLimitError('WordPress rate limit exceeded (HTTP 429)', {
+        statusCode: 429,
+        retryAfterSeconds,
+      });
+    }
+
+    if (response.status === 504) {
+      const errText = await response.text();
+      throw new TimeoutError(`WordPress gateway timeout (HTTP 504): ${redactSecrets(errText)}`, {
+        statusCode: 504,
+      });
+    }
+
+    if (response.status >= 500) {
+      const errText = await response.text();
+      throw new ExternalServerError(`WordPress server error (HTTP ${response.status}): ${redactSecrets(errText)}`, {
+        statusCode: response.status,
+      });
+    }
+
     if (response.status >= 400 && response.status < 500) {
       const errText = await response.text();
-      throw new PublicationError(`WordPress rejected post creation (HTTP ${response.status}): ${errText}`, {
+      throw new PublicationError(`WordPress rejected post creation (HTTP ${response.status}): ${redactSecrets(errText)}`, {
         statusCode: response.status,
       });
     }
@@ -151,7 +219,7 @@ export class WordPressRestClient {
           }
         }
       } catch (err) {
-        throw new PublicationError(`WordPress query failed: ${err.message}`);
+        throw new PublicationError(`WordPress query failed: ${redactSecrets(err.message)}`);
       }
     }
 

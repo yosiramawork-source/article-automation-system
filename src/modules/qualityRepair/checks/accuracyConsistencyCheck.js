@@ -45,7 +45,7 @@ export function runAccuracyConsistencyCheck({ version }) {
     mandatory: true,
     outcome: 'PASS',
     evidence_refs: [],
-    finding: 'No internal inconsistencies or contradictions detected',
+    finding: 'Automated heuristic found no internal inconsistencies or material contradictions',
     repairable: false,
   };
 }

@@ -18,6 +18,8 @@ export function executeCandidateStage({
     if (!candidate) {
       throw new ValidationError(`Candidate ID not found: ${candidateInput}`);
     }
+  } else if (candidateInput.candidate_id && candidateRepo.findById(candidateInput.candidate_id)) {
+    candidate = candidateRepo.findById(candidateInput.candidate_id);
   } else {
     candidate = candidateIntake.intake(candidateInput);
   }

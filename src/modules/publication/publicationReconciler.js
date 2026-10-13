@@ -130,6 +130,30 @@ export class PublicationReconciler {
       return confirmed;
     }
 
+    if (remotePost && remotePost.status === 'future') {
+      // Independent external scheduled confirmation obtained (CONTRACT-007, RULE-035)
+      const confirmed = this.publicationRepo.confirmScheduledPublication(publicationId, remotePost.id);
+      this.jobCoordinator.completeExecution(pub.job_id, {
+        wordpressPostId: remotePost.id,
+        reconciled: true,
+        scheduled: true,
+      });
+
+      if (this.eventRepo) {
+        this.eventRepo.logEvent({
+          event_id: generateId('ev'),
+          severity: 'INFO',
+          event_type: 'PUBLICATION_SCHEDULED_CONFIRMED',
+          stage: 'reconciliation',
+          outcome: 'RESOLVED',
+          related_refs: { publicationId, wordpressPostId: remotePost.id, jobId: pub.job_id },
+          safe_details: { postTitle: remotePost.title, confirmedAt: confirmed.confirmed_at, scheduledStatus: 'future' },
+        });
+      }
+
+      return confirmed;
+    }
+
     if (!remotePost) {
       // Remote post was not found in query
       if (pub.request_status === REQUEST_STATUS.UNKNOWN) {

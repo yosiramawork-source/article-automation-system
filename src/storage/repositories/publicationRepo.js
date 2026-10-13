@@ -73,6 +73,11 @@ export class PublicationRepository {
     return rows.map((r) => this._mapRow(r));
   }
 
+  findAll() {
+    const rows = this.db.prepare('SELECT * FROM publication_records ORDER BY created_at ASC').all();
+    return rows.map((r) => this._mapRow(r));
+  }
+
   updateDispatchIntent(publicationId) {
     const now = new Date().toISOString();
     const stmt = this.db.prepare(`
@@ -140,6 +145,21 @@ export class PublicationRepository {
       UPDATE publication_records
       SET wordpress_post_id = ?,
           wordpress_status = 'PUBLISHED',
+          reconciliation_status = 'RESOLVED',
+          confirmed_at = ?,
+          updated_at = ?
+      WHERE publication_id = ?
+    `);
+    stmt.run(wordpressPostId, now, now, publicationId);
+    return this.findById(publicationId);
+  }
+
+  confirmScheduledPublication(publicationId, wordpressPostId, confirmedAt = null) {
+    const now = confirmedAt || new Date().toISOString();
+    const stmt = this.db.prepare(`
+      UPDATE publication_records
+      SET wordpress_post_id = ?,
+          wordpress_status = 'SCHEDULED',
           reconciliation_status = 'RESOLVED',
           confirmed_at = ?,
           updated_at = ?
