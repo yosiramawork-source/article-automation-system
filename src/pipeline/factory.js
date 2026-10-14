@@ -46,7 +46,7 @@ export function createPipeline(options = {}) {
   const measurementRepo = new MeasurementRepository(db);
 
   const discoveryAdapter = options.discoveryAdapter || new DiscoveryAdapter(config.discovery || {});
-  const sourceAdapter = options.sourceAdapter || new ResearchSourceAdapter(config.source || {});
+  const sourceAdapter = options.sourceAdapter || new ResearchSourceAdapter(config.research || config.source || {});
   const generatorAdapter = options.generatorAdapter || new GeneratorAdapter(config.aiProvider || {});
   const wpAdapter = options.wpAdapter || new WordPressAdapter(config.wordpress || {});
 

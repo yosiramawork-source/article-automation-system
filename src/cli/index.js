@@ -99,7 +99,11 @@ async function main() {
         const result = await pipeline.runner.runPipelineForCandidate({
           topic,
           category,
-          discovery: { origin: 'cli_manual', context: 'operator trigger' },
+          discovery: {
+            origin: 'cli_manual',
+            context: 'operator trigger',
+            ...(config.research?.seedUrls?.length ? { source_urls: config.research.seedUrls } : {}),
+          },
           opportunityInputs: { search_intent: 'high', competition: 'low', demand: 15 },
         }, {
           publicationOptions: {

@@ -25,6 +25,13 @@ export function loadConfig(overrides = {}) {
       timeoutMs: Number(overrides.discovery?.timeoutMs || process.env.DISCOVERY_TIMEOUT_MS || 10000),
     },
 
+    research: {
+      mockMode: overrides.research?.mockMode ?? (process.env.RESEARCH_MOCK_MODE !== 'false'),
+      timeoutMs: Number(overrides.research?.timeoutMs || process.env.RESEARCH_TIMEOUT_MS || 10000),
+      maxResponseBytes: Number(overrides.research?.maxResponseBytes || process.env.RESEARCH_MAX_BYTES || 2 * 1024 * 1024),
+      seedUrls: overrides.research?.seedUrls || (process.env.RESEARCH_SEED_URLS ? process.env.RESEARCH_SEED_URLS.split(',').map((s) => s.trim()).filter(Boolean) : []),
+    },
+
     wordpress: {
       enabled: overrides.wordpress?.enabled ?? (process.env.WP_ENABLED === 'true'),
       targetSiteRef: overrides.wordpress?.targetSiteRef || process.env.WP_TARGET_SITE_REF || 'wordpress_test_site',
